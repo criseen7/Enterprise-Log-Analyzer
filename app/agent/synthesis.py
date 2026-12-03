@@ -152,12 +152,13 @@ def synthesize_fallback(
         ratio = comparison.fields.get("ratio")
         z_score = comparison.fields.get("z_score")
         confidence = str(comparison.fields.get("confidence") or "low")
+        if ratio is None or z_score is None:
+            detail = "sin ventana previa comparable: ratio y z-score no calculables"
+        else:
+            detail = f"ratio {ratio}, z-score {z_score}"
         claims.append(
             Claim(
-                text=(
-                    f"El volumen es «{verdict}» frente al baseline "
-                    f"(ratio {ratio}, z-score {z_score})"
-                ),
+                text=f"El volumen es «{verdict}» frente al baseline ({detail})",
                 evidence_ids=[comparison.evidence_id],
                 kind="fact",
             )

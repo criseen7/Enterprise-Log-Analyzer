@@ -24,8 +24,9 @@ The distinction is the whole point:
 | Writes the root-cause narrative | ❌ | ✅ |
 | Changes incident state | ❌ | only with human approval |
 
-If the model is unavailable, LogLens still produces a diagnosis. It is less
-eloquent, not less correct.
+If the model is unavailable, LogLens still produces a deterministic,
+evidence-backed analysis. The system remains operational, while advanced
+investigation and narrative synthesis are unavailable.
 
 ---
 
@@ -43,7 +44,7 @@ servicios: billing-api, gateway, order-api, worker
 
 Afirmaciones:
   · (fact) La huella dacc3ca4b4d6710f concentra 33 errores (36.7% del total de la ventana) [fp:dacc3ca4b4d6710f]
-  · (fact) El volumen es «new» frente al baseline (ratio None, z-score None) [cmp:dacc3ca4b4d6710f]
+  · (fact) El volumen es «new» frente al baseline (sin ventana previa comparable: ratio y z-score no calculables) [cmp:dacc3ca4b4d6710f]
   · (fact) El fallo afecta a 4 servicio(s) y hay evidencia de cascada [blast:..., svc:...]
 
 Siguiente paso:
@@ -190,7 +191,10 @@ python -m evals.dataset.build --verify   # fails if cases.jsonl drifts
 60 cases, six failure mechanisms (pool exhaustion, bad deploy, disk full,
 expired certificate, benign traffic spike, cascading timeout), three log
 formats, three time zones. Ground-truth fingerprints are computed with the same
-engine that reads the logs — never hand-written.
+engine that reads the logs — never hand-written. That keeps the dataset
+reproducible and internally consistent, but it is not an independent validation
+of the engine's accuracy: it measures whether the agent reports what the engine
+computed, not whether the engine is right.
 
 ---
 

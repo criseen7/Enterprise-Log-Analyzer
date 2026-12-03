@@ -20,8 +20,9 @@ el motor no haya calculado.
 | Redacta la causa raíz | ❌ | ✅ |
 | Cambia el estado de un incidente | ❌ | sólo con aprobación humana |
 
-Si el modelo no está disponible, LogLens sigue produciendo un diagnóstico. Es
-menos elocuente, no menos correcto.
+Si el modelo no está disponible, LogLens sigue produciendo un análisis
+determinista respaldado por evidencia. El sistema sigue operativo, pero la
+investigación avanzada y la síntesis narrativa no están disponibles.
 
 ---
 
@@ -36,7 +37,7 @@ servicios: billing-api, gateway, order-api, worker
 
 Afirmaciones:
   · (fact) La huella dacc3ca4b4d6710f concentra 33 errores (36.7% de la ventana) [fp:dacc3ca4b4d6710f]
-  · (fact) El volumen es «new» frente al baseline [cmp:dacc3ca4b4d6710f]
+  · (fact) El volumen es «new» frente al baseline (sin ventana previa comparable: ratio y z-score no calculables) [cmp:dacc3ca4b4d6710f]
   · (fact) El fallo afecta a 4 servicios y hay evidencia de cascada [blast:...]
 
 Citas: 3 válidas, 0 inventadas (eliminadas), 0 sin cita
@@ -143,8 +144,10 @@ de modelo estimados.
 60 casos, seis mecanismos de fallo (agotamiento de pool, deploy malo, disco
 lleno, certificado expirado, pico de tráfico benigno, cascada de timeouts), tres
 formatos y tres zonas horarias. Las huellas del ground truth se calculan con el
-mismo motor que lee los logs — nunca a mano. El dataset está commiteado y es
-reproducible:
+mismo motor que lee los logs — nunca a mano. Eso hace el dataset reproducible y
+consistente, pero no es una validación independiente de la exactitud del motor:
+mide si el agente reporta lo que el motor calculó, no si el motor acierta. El
+dataset está commiteado y es reproducible:
 
 ```bash
 python -m evals.dataset.build --verify

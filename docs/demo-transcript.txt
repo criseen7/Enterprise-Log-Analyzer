@@ -9,7 +9,7 @@ servicios: billing-api, gateway, order-api, worker
 
 Afirmaciones:
   · (fact) La huella dacc3ca4b4d6710f concentra 33 errores (36.7% del total de la ventana) [fp:dacc3ca4b4d6710f]
-  · (fact) El volumen es «new» frente al baseline (ratio None, z-score None) [cmp:dacc3ca4b4d6710f]
+  · (fact) El volumen es «new» frente al baseline (sin ventana previa comparable: ratio y z-score no calculables) [cmp:dacc3ca4b4d6710f]
   · (fact) El fallo afecta a 4 servicio(s) y hay evidencia de cascada [blast:dacc3ca4b4d6710f, svc:dacc3ca4b4d6710f:billing-api, svc:dacc3ca4b4d6710f:gateway, svc:dacc3ca4b4d6710f:order-api, svc:dacc3ca4b4d6710f:worker]
 
 Siguiente paso:
