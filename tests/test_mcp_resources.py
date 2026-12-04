@@ -161,17 +161,10 @@ class TraceResourceTests(McpTestCase):
         self.assertIn('{"kind": "run.end"}', result)
 
     def test_la_traza_servida_redacta_secretos_por_valor(self):
-<<<<<<< HEAD
-        content = '{"kind": "run.end", "root_cause": "Bearer sk-ant-FILTRADO"}\n'
-        (self.traces / "run-redact.jsonl").write_text(content, encoding="utf-8")
-        result = self._read("loglens://trace/run-redact")
-        self.assertNotIn("sk-ant-FILTRADO", result)
-=======
         content = '{"kind": "run.end", "root_cause": "Bearer sk-EJEMPLO"}\n'
         (self.traces / "run-redact.jsonl").write_text(content, encoding="utf-8")
         result = self._read("loglens://trace/run-redact")
         self.assertNotIn("sk-EJEMPLO", result)
->>>>>>> feat/loglens-mcp-clean
         self.assertIn("[REDACTED]", result)
 
     def test_una_traza_inexistente_es_un_error(self):
