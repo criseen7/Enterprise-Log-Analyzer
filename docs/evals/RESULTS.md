@@ -118,6 +118,12 @@ ejecuten, se añadirán aquí con su tag y su hash de dataset.
 5. **Smoke tiene 6 casos, no 5.** El plan decía 5 pero enumeraba 6 escenarios; se
    incluye uno por generador para que ningún mecanismo de fallo quede fuera del
    CI.
+6. **El ground truth de huella y categoría no valida la exactitud del motor.**
+   Ambos se calculan con el mismo motor que procesa los logs. Eso garantiza
+   reproducibilidad y consistencia interna, pero no es una validación
+   independiente: mide que el agente reporta lo que el motor calculó, no que el
+   motor tenga razón. Una validación externa exige etiquetas humanas o un
+   oráculo distinto del motor.
 
 ## Cómo se comprueba que estos números son de este código
 
