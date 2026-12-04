@@ -9,7 +9,7 @@ description = "Deterministic log analysis engine, exposed as an MCP server for A
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
-authors = [{ name = "Cristian Sequeira" }]
+authors = [{ name = "Cristofer Hernandez", email = "criseen7@gmail.com" }]
 keywords = ["logs", "observability", "mcp", "ai-agents", "incident-response"]
 classifiers = [
     "Development Status :: 4 - Beta",

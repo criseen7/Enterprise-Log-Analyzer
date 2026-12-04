@@ -822,7 +822,7 @@ class TraceRecorderTests(AgentFixture):
         with TraceRecorder("run-redact", directory=self.trace_dir) as recorder:
             recorder.record(
                 "llm.call",
-                api_key="sk-live-123",
+                api_key="CLAVE_DE_PRUEBA",
                 nested={"confirm_token": "abc", "ok": "visible"},
                 items=[{"password": "hunter2"}],
             )
@@ -836,6 +836,7 @@ class TraceRecorderTests(AgentFixture):
         with TraceRecorder("run-free-text", directory=self.trace_dir) as recorder:
             recorder.record(
                 "llm.response",
+<<<<<<< HEAD
                 text="Authorization: Bearer sk-ant-abc123def456",  # pragma: allowlist secret
                 detail="api_key=sk-live-xyz789 y token: abc123XYZ",  # pragma: allowlist secret
                 nested=["Bearer sk-ant-SECRETO", "visible"],  # pragma: allowlist secret
@@ -847,6 +848,14 @@ class TraceRecorderTests(AgentFixture):
             "abc123XYZ",  # pragma: allowlist secret
             "sk-ant-SECRETO",  # pragma: allowlist secret
         ):
+=======
+                text="Bearer VALOR_DE_EJEMPLO en texto libre",
+                detail="api_key=CLAVE_DE_EJEMPLO y token=OTRO_VALOR",
+                nested=["sk-EJEMPLO", "visible"],
+            )
+        raw = (self.trace_dir / "run-free-text.jsonl").read_text(encoding="utf-8")
+        for secret in ("VALOR_DE_EJEMPLO", "CLAVE_DE_EJEMPLO", "OTRO_VALOR", "sk-EJEMPLO"):
+>>>>>>> feat/loglens-mcp-clean
             self.assertNotIn(secret, raw)
         self.assertIn("[REDACTED]", raw)
         self.assertIn("visible", raw)
