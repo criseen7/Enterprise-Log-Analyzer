@@ -42,11 +42,7 @@ SECTIONS: tuple[tuple[str, tuple[type, ...]], ...] = (
 EXTRA_SECTION = "Agente y HITL (sólo el contenedor mcp)"
 
 EXTRA_VALUES: dict[str, str] = {
-<<<<<<< HEAD
     HITL_SECRET: "cambia-esto-por-32-bytes-aleatorios-como-minimo",  # pragma: allowlist secret
-=======
-    HITL_SECRET: "REEMPLAZAR_POR_32_BYTES_ALEATORIOS",
->>>>>>> feat/loglens-mcp-clean
     TRACES_DIR: "/data/traces",
     ANTHROPIC_API_KEY: "",
 }
