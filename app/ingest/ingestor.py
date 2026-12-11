@@ -32,6 +32,7 @@ from pathlib import Path
 
 from app.analysis.errors import ErrorRules
 from app.analysis.fingerprint import event_fingerprint
+from app.config import Settings
 from app.db.connection import transaction
 from app.db.repository import (
     InsertCounts,
@@ -138,7 +139,7 @@ def _commit_batch(
 
 
 def ingest_file(
-    conn,
+    conn: sqlite3.Connection,
     path: Path,
     registry: Registry,
     chunk_bytes: int = 1_048_576,
@@ -218,7 +219,7 @@ def ingest_file(
 
 
 def ingest_paths(
-    conn,
+    conn: sqlite3.Connection,
     registry: Registry,
     paths: Iterable[Path],
     chunk_bytes: int = 1_048_576,
@@ -272,7 +273,7 @@ def ingest_paths(
     )
 
 
-def discover(config) -> list[Path]:
+def discover(config: Settings) -> list[Path]:
     """Archivos candidatos a ingerir, en orden determinista.
 
     Delega en `Settings.log_files`, que ya aplica `ingest.include_patterns` y

@@ -34,17 +34,21 @@ duplicado.
 
 from __future__ import annotations
 
+import sqlite3
 import sys
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from app.analysis.errors import ErrorRules
+from app.config import Settings
 from app.ingest.ingestor import discover, ingest_paths_transactional
+from app.parser.registry import Registry
 
 
-def _resolve_rules(config, rules: ErrorRules | None) -> ErrorRules:
+def _resolve_rules(config: Settings, rules: ErrorRules | None) -> ErrorRules:
     """Reglas efectivas de esta pasada.
 
     Se resuelve aquí, una sola vez por arranque, y no dentro del bucle de
@@ -93,9 +97,9 @@ class WatchState:
 
 
 def _ingest_paths(
-    config,
-    conn,
-    registry,
+    config: Settings,
+    conn: sqlite3.Connection,
+    registry: Registry,
     rules: ErrorRules,
     paths: Iterable[Path],
     on_cycle: Callable[[int], None] | None,
@@ -125,7 +129,7 @@ def _ingest_paths(
     return cycles
 
 
-def _current_paths(config) -> set[Path]:
+def _current_paths(config: Settings) -> set[Path]:
     try:
         return {p for p in discover(config) if p.is_file()}
     except OSError:
@@ -133,9 +137,9 @@ def _current_paths(config) -> set[Path]:
 
 
 def ingest_due(
-    config,
-    conn,
-    registry,
+    config: Settings,
+    conn: sqlite3.Connection,
+    registry: Registry,
     state: WatchState | None = None,
     rules: ErrorRules | None = None,
 ) -> int:
@@ -154,9 +158,9 @@ def ingest_due(
 
 
 def run_polling(
-    config,
-    conn,
-    registry,
+    config: Settings,
+    conn: sqlite3.Connection,
+    registry: Registry,
     *,
     max_cycles: int | None = None,
     sleep: Callable[[float], None] = time.sleep,
@@ -183,7 +187,7 @@ def run_polling(
     return cycles
 
 
-def _known_files(config) -> set[Path]:
+def _known_files(config: Settings) -> set[Path]:
     """Archivos que `discover()`/`Settings.log_files` considera ingeribles.
 
     Es la fuente de verdad para el watcher: `Settings.log_files` aplica el mismo
@@ -210,25 +214,25 @@ def _match_known(raw: str | None, conocidos: set[Path]) -> Path | None:
 
 
 def _watch_with_watchdog(
-    config,
-    conn,
-    registry,
-    on_cycle,
-    rules,
+    config: Settings,
+    conn: sqlite3.Connection,
+    registry: Registry,
+    on_cycle: Callable[[int], None] | None,
+    rules: ErrorRules,
     *,
     on_error: Callable[[BaseException], None] | None = None,
     max_cycles: int | None = None,
     sleep: Callable[[float], None] = time.sleep,
     initial_sweep: bool = True,
-) -> int:  # noqa: ANN001
+) -> int:
     """Camino con watchdog. Devuelve solo al recibir Ctrl-C (o al llegar a max_cycles).
 
     El barrido inicial y el rescaneo periódico existen porque `watchdog` solo
     entrega cambios posteriores a `start()`: sin ellos, arrancar con logs ya
     escritos no ingería nada hasta la siguiente modificación.
     """
-    from watchdog.events import FileSystemEventHandler  # type: ignore[import-untyped]
-    from watchdog.observers import Observer  # type: ignore[import-untyped]
+    from watchdog.events import FileSystemEventHandler
+    from watchdog.observers import Observer
 
     state = WatchState(config.ingest.debounce_seconds, config.ingest.max_latency_seconds)
     cycles = 0
@@ -238,8 +242,8 @@ def _watch_with_watchdog(
             config, conn, registry, rules, _current_paths(config), on_cycle, cycles, on_error
         )
 
-    class Handler(FileSystemEventHandler):  # type: ignore[misc]
-        def on_any_event(self, event):  # noqa: ANN001 - API de watchdog
+    class Handler(FileSystemEventHandler):
+        def on_any_event(self, event: Any) -> None:
             if getattr(event, "is_directory", False):
                 return
 
@@ -302,16 +306,16 @@ def _watch_with_watchdog(
 
 
 def _watch_polling(
-    config,
-    conn,
-    registry,
-    on_cycle,
-    rules,
+    config: Settings,
+    conn: sqlite3.Connection,
+    registry: Registry,
+    on_cycle: Callable[[int], None] | None,
+    rules: ErrorRules,
     *,
     on_error: Callable[[BaseException], None] | None = None,
     max_cycles: int | None = None,
     sleep: Callable[[float], None] = time.sleep,
-) -> int:  # noqa: ANN001
+) -> int:
     """Fallback sin watchdog. Igual de correcto, solo más lento en detectar cambios."""
     cycles = 0
     iterations = 0
@@ -336,9 +340,9 @@ def _watch_polling(
 
 
 def watch(
-    config,
-    conn,
-    registry,
+    config: Settings,
+    conn: sqlite3.Connection,
+    registry: Registry,
     on_cycle: Callable[[int], None] | None = None,
     rules: ErrorRules | None = None,
     on_error: Callable[[BaseException], None] | None = None,
