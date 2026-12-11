@@ -14,6 +14,7 @@ el mismo estado.
 from __future__ import annotations
 
 import sqlite3
+from typing import cast
 
 VALID_STATUSES = ("OPEN", "ACKNOWLEDGED", "RESOLVED")
 
@@ -79,10 +80,15 @@ def incident_counts(conn: sqlite3.Connection) -> dict[str, int]:
 
 
 def get_incident(conn: sqlite3.Connection, incident_id: int) -> sqlite3.Row | None:
-    return conn.execute(
-        f"SELECT {', '.join(INCIDENT_COLUMNS)} FROM incidents WHERE id = ?",
-        (incident_id,),
-    ).fetchone()
+    # `row_factory` es `sqlite3.Row` (app/db/connection.py); `fetchone()` está
+    # anotado como `Any` en typeshed.
+    return cast(
+        sqlite3.Row | None,
+        conn.execute(
+            f"SELECT {', '.join(INCIDENT_COLUMNS)} FROM incidents WHERE id = ?",
+            (incident_id,),
+        ).fetchone(),
+    )
 
 
 def set_incident_status(

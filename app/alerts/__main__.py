@@ -15,6 +15,7 @@ dashboard; un operador que audita por SSH no lo tiene.
 from __future__ import annotations
 
 import argparse
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -56,7 +57,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _print_incidents(rows) -> None:
+def _print_incidents(rows: list[sqlite3.Row]) -> None:
     if not rows:
         print("sin incidentes")
         return
