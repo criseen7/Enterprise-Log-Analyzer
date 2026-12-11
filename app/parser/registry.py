@@ -306,7 +306,7 @@ def _template_groups(template: str) -> set[str]:
     return set(re.findall(r"{(\w+)[^}]*}", template))
 
 
-def _replace(spec: PatternSpec, **changes) -> PatternSpec:
+def _replace(spec: PatternSpec, **changes: Any) -> PatternSpec:
     from dataclasses import replace
 
     return replace(spec, **changes)
@@ -423,9 +423,7 @@ class Registry:
             )
 
     @staticmethod
-    def _resolve_zone(
-        spec: PatternSpec, ts_raw: str, zone_raw: str | None
-    ) -> tuple[str, str | None]:
+    def _resolve_zone(spec: PatternSpec, ts_raw: str | None, zone_raw: str | None) -> str | None:
         """Sustituye una zona abreviada por su offset numérico, dentro del timestamp.
 
         `strptime` con `%z` no entiende `CEST`, y en logs de servidores
@@ -441,44 +439,45 @@ class Registry:
         produciría timestamps silenciosamente equivocados, que es peor que no
         parsear: el error queda visible en la cobertura y en `parse_error`.
         """
-        if not spec.zone_map:
-            return ts_raw, None
+        if ts_raw is None or not spec.zone_map:
+            return ts_raw
 
         zone = (zone_raw or "").strip()
         if not zone:
-            return ts_raw, None
+            return ts_raw
 
         mapped = spec.zone_map.get(zone.upper())
         if mapped is None:
-            return ts_raw, None
+            return ts_raw
 
         parts = ts_raw.split()
         if not parts or parts[-1].upper() != zone.upper():
-            return ts_raw, None
+            return ts_raw
 
         parts[-1] = mapped
-        return " ".join(parts), mapped
+        return " ".join(parts)
 
     # --- implementaciones por kind ---
 
     def _parse_regex(self, spec: PatternSpec, text: str) -> ParseResult:
         head, continuation = _split_entry(text, spec)
 
-        match = spec.regex.search(head)
+        regex = spec.regex
+        if regex is None:  # pragma: no cover - detect() ya lo garantiza
+            return ParseResult(spec.name, False, text, "el patrón no declara regex", message=text)
+        match = regex.search(head)
         if match is None:  # pragma: no cover - detect() ya lo garantiza
             return ParseResult(spec.name, False, text, "el regex dejó de coincidir", message=text)
         groups = _Groups(match.groupdict())
 
         ts_raw = _clean(groups.get("ts"))
-        ts_for_parse, source_tz_hint = self._resolve_zone(spec, ts_raw, groups.get("zone"))
+        ts_for_parse = self._resolve_zone(spec, ts_raw, groups.get("zone"))
         moment, source_tz = parse_timestamp(
             ts_for_parse,
             spec.timestamp_formats,
             default_timezone=spec.default_timezone or self._default_timezone,
             english_months=spec.english_months,
         )
-        if source_tz is None:
-            source_tz = source_tz_hint
 
         level_raw = _clean(groups.get("level"))
         level_norm = self._resolve_level(spec, level_raw, groups.get("status"))
