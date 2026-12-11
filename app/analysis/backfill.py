@@ -27,6 +27,9 @@ from __future__ import annotations
 
 import sqlite3
 from collections import Counter
+from collections.abc import Callable
+from datetime import datetime
+from functools import partial
 
 from app.analysis.errors import ErrorRules
 from app.analysis.fingerprint import event_fingerprint
@@ -45,8 +48,13 @@ _STATUS_PRIORITY = {"OPEN": 0, "ACKNOWLEDGED": 1, "RESOLVED": 2}
 
 
 def _max_iso(values: list[str | None]) -> str | None:
-    parsed = [(parse_utc(value), value) for value in values if value is not None]
-    parsed = [(moment, raw) for moment, raw in parsed if moment is not None]
+    parsed: list[tuple[datetime, str]] = []
+    for value in values:
+        if value is None:
+            continue
+        moment = parse_utc(value)
+        if moment is not None:
+            parsed.append((moment, value))
     if not parsed:
         return None
     return max(parsed, key=lambda item: item[0])[1]
@@ -135,9 +143,9 @@ def _classify_batch(
     rules: ErrorRules,
     recalc: bool,
     mapping: dict[str, Counter[str]],
-) -> list[tuple[str, str, int]]:
+) -> list[tuple[str | None, str, int]]:
     """Clasifica fuera de la transacción: el trabajo de CPU no retiene el lock."""
-    updates: list[tuple[str, str, int]] = []
+    updates: list[tuple[str | None, str, int]] = []
     for row in rows:
         text = row["message"] or row["raw_line"] or ""
         category = rules.category(text)
@@ -148,14 +156,14 @@ def _classify_batch(
     return updates
 
 
-def _store_batch(conn: sqlite3.Connection, updates: list[tuple[str, str, int]]) -> None:
+def _store_batch(conn: sqlite3.Connection, updates: list[tuple[str | None, str, int]]) -> None:
     conn.executemany(
         "UPDATE events SET category = ?, fingerprint = ? WHERE id = ?",
         updates,
     )
 
 
-def _run(conn: sqlite3.Connection, work) -> None:
+def _run(conn: sqlite3.Connection, work: Callable[[], None]) -> None:
     """Transacción corta, salvo que el llamador ya tenga una abierta."""
     if conn.in_transaction:
         work()
@@ -186,7 +194,7 @@ def backfill(
         if not rows:
             break
         updates = _classify_batch(rows, rules, recalc, mapping)
-        _run(conn, lambda updates=updates: _store_batch(conn, updates))
+        _run(conn, partial(_store_batch, conn, updates))
         last_id = rows[-1]["id"]
         updated += len(rows)
         if len(rows) < batch_size:

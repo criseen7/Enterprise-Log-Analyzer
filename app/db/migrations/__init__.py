@@ -55,7 +55,7 @@ _deltas: dict[int, Path] = {
 _baseline_covers = set(_deltas) | {_BASELINE_VERSION}
 
 
-def _delta_003_already_applied(conn) -> bool:
+def _delta_003_already_applied(conn: sqlite3.Connection) -> bool:
     """True si `_003` ya surtió efecto sobre `events.category`.
 
     `ALTER TABLE ... ADD COLUMN` no acepta `IF NOT EXISTS`. Si el ALTER se aplicó
@@ -70,7 +70,7 @@ def _delta_003_already_applied(conn) -> bool:
     return True
 
 
-def _delta_007_already_applied(conn) -> bool:
+def _delta_007_already_applied(conn: sqlite3.Connection) -> bool:
     """True si `_007` ya añadió `log_files.head_hash`.
 
     `ALTER TABLE ... ADD COLUMN` falla con `duplicate column name` si el DDL se
@@ -79,7 +79,7 @@ def _delta_007_already_applied(conn) -> bool:
     return _column_exists(conn, "log_files", "head_hash")
 
 
-def _delta_008_already_applied(conn) -> bool:
+def _delta_008_already_applied(conn: sqlite3.Connection) -> bool:
     """True si `_008` ya añadió `incidents.notified_through`.
 
     Si el DDL se aplicó pero la versión no llegó a registrarse, se reafirma el
@@ -154,7 +154,7 @@ SELECT id, 'EXECUTED', NULL, executed_at, tool FROM agent_actions
 """
 
 
-def _delta_009_already_applied(conn) -> bool:
+def _delta_009_already_applied(conn: sqlite3.Connection) -> bool:
     """Reafirma `_009` si dejó algún efecto, y devuelve si debe saltarse.
 
     Basta con que exista una de las dos columnas o la tabla para concluir que el
@@ -175,7 +175,7 @@ def _delta_009_already_applied(conn) -> bool:
     return True
 
 
-def _unique_columns(conn, table: str) -> list[list[str]]:
+def _unique_columns(conn: sqlite3.Connection, table: str) -> list[list[str]]:
     """Columnas de cada UNIQUE declarado en `table` (no de índices normales)."""
     result: list[list[str]] = []
     for idx in conn.execute(f"PRAGMA index_list({table})"):
@@ -191,7 +191,7 @@ def _unique_columns(conn, table: str) -> list[list[str]]:
     return result
 
 
-def _delta_010_already_applied(conn) -> bool:
+def _delta_010_already_applied(conn: sqlite3.Connection) -> bool:
     """Reafirma `_010` si dejó algún efecto, y devuelve si debe saltarse.
 
     Mirar sólo la columna `dev` dejaría atascada una base a la que se le añadió
@@ -219,7 +219,7 @@ def _delta_010_already_applied(conn) -> bool:
     return True
 
 
-def _delta_011_already_applied(conn) -> bool:
+def _delta_011_already_applied(conn: sqlite3.Connection) -> bool:
     """Salta la FTS donde no hay `events` y reafirma un aplicación parcial.
 
     Los tests aislados de HITL construyen bases sintéticas sin tabla `events`:
@@ -247,27 +247,27 @@ _DELTA_GUARDS: dict[int, Callable[[sqlite3.Connection], bool]] = {
 }
 
 
-def _table_exists(conn, name: str) -> bool:
+def _table_exists(conn: sqlite3.Connection, name: str) -> bool:
     row = conn.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)
     ).fetchone()
     return row is not None
 
 
-def _column_exists(conn, table: str, column: str) -> bool:
+def _column_exists(conn: sqlite3.Connection, table: str, column: str) -> bool:
     row = conn.execute(
         "SELECT 1 FROM pragma_table_info(?) WHERE name = ?", (table, column)
     ).fetchone()
     return row is not None
 
 
-def applied_versions(conn) -> list[int]:
+def applied_versions(conn: sqlite3.Connection) -> list[int]:
     if not _table_exists(conn, "schema_version"):
         return []
     return [int(r[0]) for r in conn.execute("SELECT version FROM schema_version ORDER BY version")]
 
 
-def _current_version(conn) -> int:
+def _current_version(conn: sqlite3.Connection) -> int:
     versions = applied_versions(conn)
     return versions[-1] if versions else 0
 
@@ -284,7 +284,7 @@ def status(db_path: str | Path) -> tuple[int, int]:
         conn.close()
 
 
-def _record(conn, version: int) -> None:
+def _record(conn: sqlite3.Connection, version: int) -> None:
     conn.execute(
         "INSERT INTO schema_version (version, applied_at) "
         "VALUES (?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
@@ -292,7 +292,7 @@ def _record(conn, version: int) -> None:
     )
 
 
-def _ensure_meta_tables(conn) -> None:
+def _ensure_meta_tables(conn: sqlite3.Connection) -> None:
     """Crea `schema_version` sin eso, `_current_version` no puede decidir nada."""
     if not _table_exists(conn, "schema_version"):
         conn.execute(
@@ -300,7 +300,7 @@ def _ensure_meta_tables(conn) -> None:
         )
 
 
-def _apply_script(conn, script: Path, version: int) -> None:
+def _apply_script(conn: sqlite3.Connection, script: Path, version: int) -> None:
     if not script.is_file():
         raise FileNotFoundError(f"falta el script de migración: {script}")
     # No se envuelve en `transaction()` a propósito: executescript() ejecuta un

@@ -22,7 +22,7 @@ import random
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict
 
 from app.analysis.errors import ErrorRules
 from app.analysis.fingerprint import event_fingerprint
@@ -127,7 +127,18 @@ def ground_truth(scenario: Scenario, rules: ErrorRules | None = None) -> dict[st
 
 # --- catálogo de escenarios -------------------------------------------------
 
-_CATALOG: dict[str, dict[str, Any]] = {
+
+class _ScenarioSpec(TypedDict):
+    semantic_category: str
+    service: str
+    template: str
+    services_affected: tuple[str, ...]
+    path: str
+    must_not_claim: list[str]
+    symptom: str
+
+
+_CATALOG: dict[str, _ScenarioSpec] = {
     "db_pool_exhaustion": {
         "semantic_category": "resource-exhausted",
         "service": "checkout",
