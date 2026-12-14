@@ -166,14 +166,10 @@ def render() -> str:
     lines.append(_section(EXTRA_SECTION))
     for name, value in extra.items():
         lines.extend(f"# {comment}" for comment in DOCUMENTATION[name])
-<<<<<<< HEAD
         line = f"#{name}={value}"
         if name == HITL_SECRET:
             line += "  # pragma: allowlist secret"
         lines.append(line)
-=======
-        lines.append(f"#{name}={value}")
->>>>>>> feat/loglens-mcp-clean
     lines.append("")
     return "\n".join(lines)
 
