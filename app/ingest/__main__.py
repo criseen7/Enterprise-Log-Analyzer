@@ -13,6 +13,7 @@ scripts y para CI. `--watch` deja el proceso vivo y delega en `watcher`.
 from __future__ import annotations
 
 import argparse
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -42,7 +43,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def show_status(conn) -> int:
+def show_status(conn: sqlite3.Connection) -> int:
     total, ok = parse_coverage(conn)
     print(f"eventos        : {total}")
     print(f"parseados      : {ok}")

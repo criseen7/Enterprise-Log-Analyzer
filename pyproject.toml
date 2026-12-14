@@ -83,26 +83,20 @@ ignore = []
 quote-style = "double"
 
 # --- Mypy ------------------------------------------------------------------
-# Acotado a propósito a la capa nueva. El motor existente (518 tests) no está
-# tipado y convertirlo entero sería un refactor que no aporta nada al objetivo;
-# la frontera y el bucle sí se tipan porque son lo que se publica.
+# El motor existente (518 tests) está tipado; sólo queda fuera `app/ui/`, que se
+# apoya en Streamlit y no forma parte de la frontera que se publica.
 [tool.mypy]
 python_version = "3.14"
-files = [
-  "app/mcp",
-  "app/agent",
-  "app/analysis/windows.py",
-  "app/analysis/blast.py",
-  "app/timeutil.py",
-  "evals",
-]
-# `follow_imports = "silent"` deja que mypy use los tipos de los módulos
-# antiguos (repository, alerts, UI) sin reportar sus errores: el objetivo es
-# tipar la capa nueva, no reescribir el motor que ya funciona.
+files = ["app", "evals"]
+exclude = ["^app/ui/"]
+# `follow_imports = "silent"` evita que un módulo del motor arrastre errores de
+# dependencias de terceros al informe.
 follow_imports = "silent"
 warn_unused_configs = true
 warn_redundant_casts = true
 warn_unused_ignores = true
+warn_return_any = true
+warn_unreachable = true
 disallow_untyped_defs = true
 no_implicit_optional = true
 check_untyped_defs = true
@@ -115,4 +109,4 @@ omit = ["app/ui/*", "*/__pycache__/*"]
 [tool.coverage.report]
 show_missing = true
 skip_covered = true
-fail_under = 0
+fail_under = 70

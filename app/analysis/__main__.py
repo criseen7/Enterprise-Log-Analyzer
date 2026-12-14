@@ -15,6 +15,7 @@ dashboard, y es lo que hace un operador cuando el dashboard no cuadra.
 from __future__ import annotations
 
 import argparse
+import sqlite3
 from pathlib import Path
 
 from app.analysis.anomalies import anomalies
@@ -22,7 +23,7 @@ from app.analysis.backfill import backfill
 from app.analysis.errors import ErrorRules
 from app.analysis.metrics import errors_by_hour, overview, top_errors
 from app.analysis.patterns import recurring_patterns
-from app.config import load_settings
+from app.config import Settings, load_settings
 from app.db.connection import connect
 from app.db.migrations import migrate
 from app.parser.severity import SEVERITY_NAMES
@@ -48,7 +49,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _print_overview(conn) -> None:
+def _print_overview(conn: sqlite3.Connection) -> None:
     stats = overview(conn)
     print(f"eventos        : {stats.events}")
     print(f"parseados      : {stats.parsed} ({stats.coverage:.1%})")
@@ -59,7 +60,7 @@ def _print_overview(conn) -> None:
         print(f"rango          : {stats.first_ts} .. {stats.last_ts}")
 
 
-def _print_top(conn, limit: int) -> None:
+def _print_top(conn: sqlite3.Connection, limit: int) -> None:
     rows = top_errors(conn, limit=limit)
     if not rows:
         print("sin errores que mostrar")
@@ -71,7 +72,7 @@ def _print_top(conn, limit: int) -> None:
         print(f"{row.count:>6}  {row.category or '-':<18} {level:<6} {message}")
 
 
-def _print_hourly(conn) -> None:
+def _print_hourly(conn: sqlite3.Connection) -> None:
     counts = errors_by_hour(conn)
     if not counts:
         print("sin errores por hora")
@@ -82,7 +83,7 @@ def _print_hourly(conn) -> None:
         print(f"{bucket}  {n:>5}  {bar}")
 
 
-def _print_anomalies(conn, config) -> None:
+def _print_anomalies(conn: sqlite3.Connection, config: Settings) -> None:
     found = anomalies(
         conn,
         z_threshold=config.analysis.anomaly_zscore,
@@ -102,7 +103,7 @@ def _print_anomalies(conn, config) -> None:
         )
 
 
-def _print_patterns(conn, config, window: int) -> None:
+def _print_patterns(conn: sqlite3.Connection, config: Settings, window: int) -> None:
     limit = 20
     # Sin tope en la consulta y recorte aquí: así el aviso dice cuántos hay en
     # total, en vez de esconder las huellas que no caben.

@@ -15,7 +15,7 @@ from __future__ import annotations
 import os
 from dataclasses import MISSING, dataclass, field, fields
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar, Protocol, TypeVar
 
 import yaml
 
@@ -219,7 +219,14 @@ def _merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
     return merged
 
 
-def _build_section(cls: type, data: dict[str, Any], root: Path):
+class _DataclassInstance(Protocol):
+    __dataclass_fields__: ClassVar[dict[str, Any]]
+
+
+_Section = TypeVar("_Section", bound=_DataclassInstance)
+
+
+def _build_section(cls: type[_Section], data: dict[str, Any], root: Path) -> _Section:
     """Instancia un dataclass de sección aplicando defaults, YAML y entorno."""
     known = {f.name: f for f in fields(cls)}
     unknown = set(data) - set(known)

@@ -12,19 +12,35 @@ from __future__ import annotations
 import sqlite3
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import TypeVar
 
 from app.analysis.patterns import RecurringPattern, recurring_patterns
 from app.config import AnalysisConfig, get_settings
 from app.db.connection import transaction
 from app.parser.normalization import to_utc_iso
 
+_T = TypeVar("_T")
+
+
+def _required(value: _T | None, field: str) -> _T:
+    """Estrecha un `Optional` que la consulta de la ventana ya garantiza.
+
+    `recurring_patterns` filtra por `timestamp_utc` y `severity`, así que
+    `first_seen`, `last_seen` y `severity` no pueden ser NULL. Declarar esa
+    garantía aquí evita que un cambio en la query se convierta en un
+    `IntegrityError` al escribir `incidents` (columnas NOT NULL).
+    """
+    if value is None:  # pragma: no cover - la ventana filtra timestamp y severidad
+        raise RuntimeError(f"patrón recurrente sin {field}")
+    return value
+
 
 @dataclass(frozen=True)
 class IncidentCandidate:
     fingerprint: str
-    category: str
+    category: str | None
     severity: int
-    sample_message: str
+    sample_message: str | None
     first_seen: str
     last_seen: str
     event_count: int
@@ -52,16 +68,17 @@ def _candidates_from_patterns(
     for p in patterns:
         if p.count < cfg.incident_threshold:
             continue
-        if p.severity < cfg.min_incident_severity:
+        severity = _required(p.severity, "severity")
+        if severity < cfg.min_incident_severity:
             continue
         candidates.append(
             IncidentCandidate(
                 fingerprint=p.fingerprint,
                 category=p.category,
-                severity=p.severity,
+                severity=severity,
                 sample_message=p.sample_message,
-                first_seen=p.first_seen,
-                last_seen=p.last_seen,
+                first_seen=_required(p.first_seen, "first_seen"),
+                last_seen=_required(p.last_seen, "last_seen"),
                 event_count=p.count,
             )
         )

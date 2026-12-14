@@ -140,6 +140,16 @@ def _head_hash(path: Path) -> str | None:
     return _hash_head(head)
 
 
+def _fetch_one(cursor: sqlite3.Cursor) -> sqlite3.Row | None:
+    """Primera fila de la consulta como `sqlite3.Row`, o `None`.
+
+    `Connection.row_factory` es `sqlite3.Row` en `app/db/connection.py`, pero
+    typeshed anota `fetchone()` como `Any`; el `cast` documenta esa garantía y
+    evita que el `Any` se propague a quien consume la fila.
+    """
+    return cast(sqlite3.Row | None, cursor.fetchone())
+
+
 def _latest_for_inode(conn: sqlite3.Connection, inode: int | None, dev: int) -> sqlite3.Row | None:
     """Última generación de `(dev, inode)`.
 
@@ -148,11 +158,13 @@ def _latest_for_inode(conn: sqlite3.Connection, inode: int | None, dev: int) -> 
     vuelva a crear el archivo desde cero. Si coexisten una fila real y una
     histórica, gana la real (`ORDER BY (dev = 0)`).
     """
-    return conn.execute(
-        "SELECT * FROM log_files WHERE inode = ? AND (dev = ? OR dev = 0) "
-        "ORDER BY (dev = 0) ASC, generation DESC LIMIT 1",
-        (inode, dev),
-    ).fetchone()
+    return _fetch_one(
+        conn.execute(
+            "SELECT * FROM log_files WHERE inode = ? AND (dev = ? OR dev = 0) "
+            "ORDER BY (dev = 0) ASC, generation DESC LIMIT 1",
+            (inode, dev),
+        )
+    )
 
 
 def _next_generation(conn: sqlite3.Connection, path: str, inode: int | None, dev: int) -> int:
@@ -193,6 +205,19 @@ def _supersede(conn: sqlite3.Connection, path: str, keep_id: int, stamp: str) ->
     )
 
 
+def _require_rowid(cursor: sqlite3.Cursor) -> int:
+    """`rowid` del INSERT recién ejecutado.
+
+    `lastrowid` es `int | None` porque depende de la sentencia; tras un INSERT
+    siempre hay uno, y aceptar el `None` convertiría un fallo imposible en un
+    `file_id` nulo.
+    """
+    rowid = cursor.lastrowid
+    if rowid is None:  # pragma: no cover - un INSERT siempre deja rowid
+        raise RuntimeError("el INSERT no dejó rowid")
+    return rowid
+
+
 def _copy_source(
     conn: sqlite3.Connection, path: str, inode: int, dev: int, head: str | None, size: int
 ) -> sqlite3.Row | None:
@@ -212,12 +237,14 @@ def _copy_source(
     """
     if head is None:
         return None
-    row = conn.execute(
-        "SELECT * FROM log_files WHERE inode IS NOT NULL AND inode <> ? AND path <> ? "
-        "AND (dev = ? OR dev = 0) AND head_hash = ? AND last_offset > 0 AND last_offset <= ? "
-        "ORDER BY last_offset DESC, id DESC LIMIT 1",
-        (inode, path, dev, head, size),
-    ).fetchone()
+    row = _fetch_one(
+        conn.execute(
+            "SELECT * FROM log_files WHERE inode IS NOT NULL AND inode <> ? AND path <> ? "
+            "AND (dev = ? OR dev = 0) AND head_hash = ? AND last_offset > 0 AND last_offset <= ? "
+            "ORDER BY last_offset DESC, id DESC LIMIT 1",
+            (inode, path, dev, head, size),
+        )
+    )
     if row is None:
         return None
     if not Path(path).name.startswith(Path(row["path"]).name + "."):
@@ -296,8 +323,9 @@ def resolve_log_file(
                 stamp,
             ),
         )
-        _supersede(conn, str(resolved), cursor.lastrowid, stamp)
-        return FileState(cursor.lastrowid, offset, generation, reason, inode, dev)
+        new_id = _require_rowid(cursor)
+        _supersede(conn, str(resolved), new_id, stamp)
+        return FileState(new_id, offset, generation, reason, inode, dev)
 
     renamed = latest["path"] != str(resolved)
     # Solo se compara cuando ya se ingirió contenido (`last_offset > 0`): un
@@ -328,8 +356,9 @@ def resolve_log_file(
             "UPDATE log_files SET is_active = 0, rotated_at = ? WHERE id = ?",
             (stamp, latest["id"]),
         )
-        _supersede(conn, str(resolved), cursor.lastrowid, stamp)
-        return FileState(cursor.lastrowid, 0, generation, reason, inode, dev)
+        new_id = _require_rowid(cursor)
+        _supersede(conn, str(resolved), new_id, stamp)
+        return FileState(new_id, 0, generation, reason, inode, dev)
 
     if renamed:
         # `is_active = 1` no es redundante: el orden de descubrimiento importa.
@@ -414,7 +443,7 @@ def event_row(
     result: ParseResult,
     fingerprint: str | None = None,
     category: str | None = None,
-):
+) -> tuple[object, ...]:
     """Fila de `events` en el orden de `EVENT_COLUMNS`.
 
     `fingerprint` y `category` se calculan fuera, en el ingestor: decidirlos aquí
@@ -482,7 +511,7 @@ def start_run(conn: sqlite3.Connection) -> int:
     cursor = conn.execute(
         "INSERT INTO ingest_runs (started_at, status) VALUES (?, 'RUNNING')", (now_iso(),)
     )
-    return int(cursor.lastrowid)
+    return _require_rowid(cursor)
 
 
 def finish_run(

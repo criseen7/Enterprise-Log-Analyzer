@@ -990,7 +990,7 @@ class SecretTests(McpTestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"correct-horse-battery-staple-2026")
         if os.name != "nt":
-            os.chmod(path, 0o644)
+            os.chmod(path, 0o400)
 
         with mock.patch.dict(os.environ, {hitl.SECRET_ENV_VAR: ""}):
             self.assertEqual(hitl.load_secret(), b"correct-horse-battery-staple-2026")

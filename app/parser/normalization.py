@@ -57,7 +57,7 @@ def _has_timezone(fmt: str) -> bool:
     return bool(_TZ_AWARE.search(fmt))
 
 
-def _assume_timezone(value: str, default_tz: str) -> datetime:
+def _assume_timezone(value: datetime, default_tz: str) -> datetime:
     """Adjunta la zona por defecto cuando el formato no declara ninguna."""
     try:
         tz = ZoneInfo(default_tz)
@@ -67,7 +67,7 @@ def _assume_timezone(value: str, default_tz: str) -> datetime:
 
 
 def parse_timestamp(
-    raw: str,
+    raw: str | None,
     formats: tuple[str, ...],
     *,
     default_timezone: str = "UTC",
