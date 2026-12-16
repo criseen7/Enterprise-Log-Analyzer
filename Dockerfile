@@ -14,17 +14,18 @@ RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
 COPY requirements.txt ./
-RUN pip install pip==26.3 && pip install -r requirements.txt
+RUN pip install pip==26.3 setuptools==84.2.1 && pip install -r requirements.txt
 # SDK del agente (Anthropic) opcional: la imagen default es determinista/MCP y
 # no lo incluye. Para habilitar `loglens investigate` con modelo dentro del
 # contenedor: --build-arg INSTALL_AGENT_DEPS=1
 RUN if [ "$INSTALL_AGENT_DEPS" = "1" ]; then pip install anthropic==2.8.0; fi
 
 # Instala el paquete para registrar los entrypoints `loglens`/`loglens-mcp`.
-# --no-deps evita re-resolver pins ya instalados desde requirements.txt.
+# --no-deps evita re-resolver pins ya instalados desde requirements.txt;
+# --no-build-isolation usa el setuptools ya fijado arriba (sin descargar backend).
 COPY pyproject.toml README.md ./
 COPY app/ ./app/
-RUN pip install --no-deps .
+RUN pip install --no-deps --no-build-isolation .
 
 # --- Etapa 2: runtime -----------------------------------------------------
 FROM python:3.14-slim@sha256:9aaa474097d094040649f2162a627c0049b408f52138d980916788d80f04802f AS runtime
