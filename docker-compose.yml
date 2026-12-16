@@ -139,11 +139,27 @@ services:
       - ela-exports:/exports
       - loglens-traces:/traces
     healthcheck:
+      # Prueba funcional mínima del endpoint MCP (no solo TCP): hace una
+      # petición HTTP real (GET) a /mcp y acepta cualquier respuesta HTTP del
+      # servidor (incl. 4xx/405) como "vivo". Eso confirma que el proceso
+      # streamable-http responde; solo falla ante conexión rechazada/timeout.
+      # No se exige handshake MCP completo porque depende del protocolo de
+      # mcp==2.3.0 y una petición sin sesión puede devolver 4xx legítimo.
       test:
         - CMD
         - python
         - -c
-        - "import socket; socket.create_connection(('127.0.0.1', 8000), 3).close()"
+        - |
+          import http.client, sys
+          try:
+              c = http.client.HTTPConnection("127.0.0.1", 8000, timeout=3)
+              c.request("GET", "/mcp", headers={"Accept": "application/json, text/event-stream"})
+              r = c.getresponse()
+              r.read()
+              c.close()
+              sys.exit(0)
+          except Exception:
+              sys.exit(1)
       interval: 15s
       timeout: 5s
       retries: 5

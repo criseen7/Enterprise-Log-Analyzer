@@ -42,7 +42,9 @@ def _cmd_serve(args: argparse.Namespace) -> int:
 
 
 def _cmd_pending(args: argparse.Namespace) -> int:
-    with write_connection() as conn:
+    # Consulta de solo lectura: usa read_connection para no abrir escritura
+    # innecesaria (y que PRAGMA query_only atrape un bug accidental).
+    with read_connection() as conn:
         actions = hitl.list_actions(conn, status=hitl.PENDING, limit=args.limit)
     if not actions:
         print("No hay acciones pendientes de aprobación.")
