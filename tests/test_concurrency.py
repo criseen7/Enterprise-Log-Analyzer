@@ -324,7 +324,7 @@ class MultiServiceWriterTests(TempDbTestCase):
                     )
                     assert approved.confirm_token
                     hitl.reject_action(conn, action.id, rejected_by="operator")
-            except BaseException as exc:  # pragma: no cover - asserted below
+            except Exception as exc:  # pragma: no cover - asserted below
                 record(exc)
             finally:
                 conn.close()
