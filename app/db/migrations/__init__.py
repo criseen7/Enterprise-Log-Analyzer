@@ -333,7 +333,7 @@ def _migration_lock(db_path: str | Path) -> Iterator[None]:
 
     lock_path = path.with_name(path.name + ".migrate.lock")
     lock_path.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o644)
+    fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
         yield
