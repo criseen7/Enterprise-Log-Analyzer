@@ -339,7 +339,7 @@ class MultiServiceWriterTests(TempDbTestCase):
                     conn.execute("SELECT COUNT(*) FROM agent_actions").fetchone()
                     conn.execute("SELECT COUNT(*) FROM hitl_audit").fetchone()
                     time.sleep(0.005)
-            except BaseException as exc:  # pragma: no cover - asserted below
+            except Exception as exc:  # pragma: no cover - asserted below
                 record(exc)
             finally:
                 conn.close()
