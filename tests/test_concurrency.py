@@ -12,6 +12,7 @@ import sqlite3
 import threading
 import time
 import unittest
+from unittest import mock
 
 from app.analysis.backfill import backfill
 from app.db.connection import connect, transaction
@@ -68,14 +69,14 @@ class BackfillBatchTests(BackfillSeedMixin, TempDbTestCase):
     def test_una_transaccion_corta_por_lote(self):
         self._seed_events(5)
         conn = self.connect()
-        with unittest.mock.patch("app.analysis.backfill.transaction", wraps=transaction) as spy:
+        with mock.patch("app.analysis.backfill.transaction", wraps=transaction) as spy:
             self.assertEqual(backfill(conn, batch_size=2), 5)
         self.assertEqual(spy.call_count, 3, "3 lotes => 3 COMMIT, no uno solo")
 
     def test_la_resincronizacion_tiene_su_propia_transaccion(self):
         self._seed_events(3)
         conn = self.connect()
-        with unittest.mock.patch("app.analysis.backfill.transaction", wraps=transaction) as spy:
+        with mock.patch("app.analysis.backfill.transaction", wraps=transaction) as spy:
             backfill(conn, recalc=True, batch_size=2)
         self.assertEqual(spy.call_count, 3, "2 lotes + 1 resincronización")
 
@@ -194,6 +195,181 @@ class SustainedLockTests(BackfillSeedMixin, TempDbTestCase):
         self.assertEqual(
             retry.execute("SELECT COUNT(*) FROM events WHERE offset = 500").fetchone()[0], 1
         )
+
+
+class MultiServiceWriterTests(TempDbTestCase):
+    def test_ingest_dashboard_y_mcp_escriben_sin_corromper(self):
+        """WAL + busy_timeout serializan escritores cortos de servicios distintos.
+
+        Modela el despliegue Docker: analyzer ingiere eventos, dashboard cambia
+        estado de incidentes (admin mode) y MCP/HITL registra acciones. No prueba
+        "un único escritor"; prueba que la contención se serializa sin locks
+        definitivos ni corrupción cuando cada escritura es una transacción corta.
+        """
+        from app.alerts.detection import evaluate_incidents
+        from app.alerts.incidents import incident_counts, set_incident_status
+        from app.db.repository import (
+            event_row,
+            finish_run,
+            insert_events,
+            resolve_log_file,
+            start_run,
+            update_progress,
+        )
+        from app.mcp import hitl
+        from app.parser.registry import ParseResult
+
+        log_path = self.log_dir / "app.log"
+        log_path.write_text("seed\n", encoding="utf-8")
+        secret = b"a" * 32
+        errors: list[BaseException] = []
+        start = threading.Barrier(4)
+
+        def record(exc: BaseException) -> None:
+            errors.append(exc)
+
+        def ingest_writer() -> None:
+            conn = connect(self.db_path, busy_timeout_ms=5000)
+            try:
+                start.wait(timeout=5)
+                for i in range(20):
+                    run_id = start_run(conn)
+                    with transaction(conn):
+                        state = resolve_log_file(conn, log_path)
+                        assert state is not None
+                        result = ParseResult(
+                            pattern="test",
+                            parsed_ok=True,
+                            raw_line=f"timeout {i}",
+                            message=f"timeout de consulta {i % 3}",
+                            timestamp_utc=f"2026-10-05T10:{i:02d}:00.000Z",
+                            timestamp_raw=f"2026-10-05T10:{i:02d}:00.000Z",
+                            level_raw="ERROR",
+                            level_norm="ERROR",
+                            severity=40,
+                            service="checkout",
+                        )
+                        insert_events(
+                            conn,
+                            [
+                                event_row(
+                                    state.file_id,
+                                    state.offset + i,
+                                    result,
+                                    fingerprint=f"fp-{i % 3}",
+                                    category="timeout",
+                                )
+                            ],
+                        )
+                        update_progress(
+                            conn,
+                            state.file_id,
+                            offset=state.offset + i + 1,
+                            size=100 + i,
+                            inode=state.inode,
+                            dev=state.dev,
+                        )
+                        finish_run(
+                            conn,
+                            run_id,
+                            files_processed=1,
+                            lines_read=1,
+                            events_inserted=1,
+                            events_skipped=0,
+                            events_unparsed=0,
+                            duration_ms=1,
+                            status="ok",
+                        )
+            except BaseException as exc:  # pragma: no cover - asserted below
+                record(exc)
+            finally:
+                conn.close()
+
+        def dashboard_writer() -> None:
+            conn = connect(self.db_path, busy_timeout_ms=5000)
+            try:
+                start.wait(timeout=5)
+                for _ in range(15):
+                    # evaluate_incidents() abre su propia transacción.
+                    evaluate_incidents(conn, window_minutes=120, min_count=1, min_severity=0)
+                    rows = conn.execute("SELECT id, status FROM incidents ORDER BY id").fetchall()
+                    for row in rows:
+                        target = "ACKNOWLEDGED" if row["status"] == "OPEN" else "OPEN"
+                        # set_incident_status() ejecuta un UPDATE atómico; en autocommit
+                        # (isolation_level=None) basta una sentencia.
+                        set_incident_status(
+                            conn,
+                            int(row["id"]),
+                            target,
+                            expected_status=str(row["status"]),
+                        )
+                    time.sleep(0.01)
+            except BaseException as exc:  # pragma: no cover - asserted below
+                record(exc)
+            finally:
+                conn.close()
+
+        def hitl_writer() -> None:
+            conn = connect(self.db_path, busy_timeout_ms=5000)
+            try:
+                start.wait(timeout=5)
+                for i in range(10):
+                    action = hitl.create_action(
+                        conn,
+                        tool="set_incident_status",
+                        params={"incident_id": 1, "status": "ACKNOWLEDGED", "n": i},
+                    )
+                    approved = hitl.approve_action(
+                        conn, action.id, approved_by="operator", secret=secret
+                    )
+                    assert approved.confirm_token
+                    hitl.reject_action(conn, action.id, rejected_by="operator")
+            except BaseException as exc:  # pragma: no cover - asserted below
+                record(exc)
+            finally:
+                conn.close()
+
+        def reader() -> None:
+            conn = connect(self.db_path, busy_timeout_ms=5000)
+            try:
+                start.wait(timeout=5)
+                for _ in range(40):
+                    conn.execute("SELECT COUNT(*) FROM events").fetchone()
+                    conn.execute("SELECT COUNT(*) FROM incidents").fetchone()
+                    conn.execute("SELECT COUNT(*) FROM agent_actions").fetchone()
+                    conn.execute("SELECT COUNT(*) FROM hitl_audit").fetchone()
+                    time.sleep(0.005)
+            except BaseException as exc:  # pragma: no cover - asserted below
+                record(exc)
+            finally:
+                conn.close()
+
+        threads = [
+            threading.Thread(target=ingest_writer),
+            threading.Thread(target=dashboard_writer),
+            threading.Thread(target=hitl_writer),
+            threading.Thread(target=reader),
+        ]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=15)
+        self.assertFalse(any(t.is_alive() for t in threads), "hilo colgado: posible lock")
+        self.assertEqual(errors, [])
+
+        conn = self.connect()
+        try:
+            events = int(conn.execute("SELECT COUNT(*) FROM events").fetchone()[0])
+            actions = int(conn.execute("SELECT COUNT(*) FROM agent_actions").fetchone()[0])
+            audit = int(conn.execute("SELECT COUNT(*) FROM hitl_audit").fetchone()[0])
+            counts = incident_counts(conn)
+        finally:
+            conn.close()
+        self.assertEqual(events, 20)
+        self.assertEqual(actions, 10)
+        self.assertGreaterEqual(audit, 30)
+        self.assertEqual(sum(counts.values()), len([k for k, v in counts.items() if v >= 0]))
+        self.assertGreaterEqual(sum(counts.values()), 1)
 
 
 if __name__ == "__main__":

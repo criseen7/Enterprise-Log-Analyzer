@@ -144,6 +144,10 @@ jobs:
         run: |
           docker run --rm loglens:ci sh -c \
             "python -m app.db.migrations && python -m app.ingest --healthy"
+      - name: entrypoints y ausencia de SDK de agente por defecto
+        run: |
+          docker run --rm loglens:ci sh -c "loglens --help >/dev/null && loglens-mcp --help >/dev/null"
+          docker run --rm loglens:ci python -c "import importlib.util,sys; sys.exit(0 if importlib.util.find_spec('anthropic') is None else 1)"
 
   compose:
     name: docker compose (arranque, HITL y persistencia)

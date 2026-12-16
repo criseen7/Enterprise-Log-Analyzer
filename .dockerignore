@@ -15,6 +15,7 @@ tests
 docs
 tools
 *.md
+!README.md
 Makefile
 
 # Cachés de Python y de herramientas

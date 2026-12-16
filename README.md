@@ -152,6 +152,9 @@ server process:
 ```bash
 docker compose exec -T mcp loglens pending
 docker compose exec -T mcp loglens approve <action_id>
+# equivalent fallback (works even without console scripts):
+docker compose exec -T mcp python -m app.mcp pending
+docker compose exec -T mcp python -m app.mcp approve <action_id>
 ```
 
 ---
@@ -245,12 +248,25 @@ docker compose up --build    # waits until every service is healthy
 
 The `analyzer` migrates the database at startup; the other services wait for a
 `--healthy` check (read-only, fails until the schema is at the target version).
+`analyzer` is the only ingest writer (`log_files`/`events`/`ingest_runs`);
+`dashboard` writes only when `ELA_ADMIN_MODE=1` and the MCP server writes only
+agent/HITL state (`agent_runs`/`agent_actions`/`hitl_audit`). WAL allows
+concurrent readers, but SQLite still allows a single write transaction at a
+time, so those short writes are serialized by `busy_timeout` rather than by a
+single global writer.
 Every service runs as uid 10001 with a read-only root filesystem, no new
 privileges, no Linux capabilities and a writable `/tmp`. `docker compose down`
 keeps the named volumes, so the database, exports and traces survive a rebuild.
 To inject a production HITL key or an agent API key, set `LOGLENS_HITL_SECRET`
 and/or `ANTHROPIC_API_KEY` in the host environment (or in `.env`) before `up`;
 they are passed to the MCP container only.
+
+The default image is deterministic/MCP-only and does **not** ship the Anthropic
+SDK. That keeps the engine/MCP footprint small and auditable. To run
+`loglens investigate` with a model inside Docker, build the image with
+`--build-arg INSTALL_AGENT_DEPS=1` (or `docker compose build --build-arg INSTALL_AGENT_DEPS=1 mcp`)
+and provide `ANTHROPIC_API_KEY`; without that arg, `investigate --no-llm` still
+works and the MCP/HITL commands work normally.
 
 Claude Desktop config: [`docs/mcp-config.json`](docs/mcp-config.json).
 
@@ -318,7 +334,7 @@ docs/
   decisions/     ADR-001 … ADR-008
   evals/         methodology and published results
   traces/        a real, unedited agent trace
-tests/           518 tests, including engine purity and golden snapshots
+tests/           519 tests, including engine purity and golden snapshots
 ```
 
 ## Design decisions worth reading

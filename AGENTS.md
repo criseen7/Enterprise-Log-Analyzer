@@ -38,12 +38,16 @@ dashboard smoke tests are skipped without Streamlit.
 - Entrypoints: `app/ui/app.py` (dashboard), `app/ingest/`, `app/analysis/`,
   `app/alerts/` (each has a `__main__.py` CLI).
 - **Docker (Fase 6):** three services — `analyzer` (`python -m app.ingest --watch`,
-  sole writer), `dashboard` (`streamlit run app/ui/app.py`) and `mcp` (agent
-  boundary). `logs` is a read-only bind mount; `ela-data`/`ela-exports`/
-  `loglens-traces` are named volumes (survive `down`/`build`). `dashboard` and
-  `mcp` `depends_on: service_healthy` so only one process applies the schema
-  baseline. Paths come from `ELA_*` env (`/data/app.db`, etc.); `.env.example` is
-  generated from the config metadata with `make env-example`.
+  only ingest writer: `log_files`/`events`/`ingest_runs`), `dashboard`
+  (`streamlit run app/ui/app.py`, read-only by default; writes only with
+  `ELA_ADMIN_MODE=1`) and `mcp` (agent boundary; writes only agent/HITL state:
+  `agent_runs`/`agent_actions`/`hitl_audit`). WAL allows concurrent readers, but
+  SQLite still allows one write transaction at a time; short dashboard/MCP writes
+  are serialized by `busy_timeout`. `logs` is a read-only bind mount;
+  `ela-data`/`ela-exports`/`loglens-traces` are named volumes (survive
+  `down`/`build`). `dashboard` and `mcp` `depends_on: service_healthy` so only one
+  process applies the schema baseline. Paths come from `ELA_*` env (`/data/app.db`,
+  etc.); `.env.example` is generated from the config metadata with `make env-example`.
 - **Ingest identity is `(inode, generation)`, not path** (`app/db/repository.py`).
   `UNIQUE(path)` breaks on `copytruncate`/rotation (ADR-003).
 - **Ingest order matters:** resolve → read → insert → then advance `last_offset`.
