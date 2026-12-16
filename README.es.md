@@ -122,6 +122,17 @@ una tabla solo-append con actor y timestamp. Consulta `loglens history <action_i
 en esta versión local monousuario la CLI no autentica al operador. Una versión
 multiusuario debe obtener el actor de una sesión autenticada.
 
+Con Docker, la DB y el secreto HITL viven en el volumen `ela-data`; ejecuta la
+CLI dentro del contenedor MCP (comparte la misma clave):
+
+```bash
+docker compose exec -T mcp loglens pending
+docker compose exec -T mcp loglens approve <action_id>
+# alternativa equivalente (no depende del entrypoint):
+docker compose exec -T mcp python -m app.mcp pending
+docker compose exec -T mcp python -m app.mcp approve <action_id>
+```
+
 ---
 
 ## Evals
@@ -184,6 +195,19 @@ docker compose up --build
 # MCP        http://localhost:8000/mcp  (sólo loopback; para acceso remoto, proxy con TLS y auth)
 ```
 
+`analyzer` es el único escritor de ingesta (`log_files`/`events`/`ingest_runs`);
+`dashboard` solo escribe con `ELA_ADMIN_MODE=1` y MCP solo escribe estado de
+agente/HITL (`agent_runs`/`agent_actions`/`hitl_audit`). WAL permite lectores
+concurrentes, pero SQLite sigue teniendo una sola transacción de escritura a la
+vez: esas escrituras cortas se serializan con `busy_timeout`, no por un único
+escritor global.
+
+La imagen por defecto es determinista/MCP y **no** incluye el SDK de Anthropic.
+Para ejecutar `loglens investigate` con modelo dentro de Docker, construye con
+`--build-arg INSTALL_AGENT_DEPS=1` (o `docker compose build --build-arg INSTALL_AGENT_DEPS=1 mcp`)
+y define `ANTHROPIC_API_KEY`; sin ese arg, `investigate --no-llm` y los comandos
+MCP/HITL siguen funcionando.
+
 Config para Claude Desktop: [`docs/mcp-config.json`](docs/mcp-config.json).
 
 ---
@@ -200,7 +224,7 @@ app/agent/       planner, executor, verifier, citas, síntesis, traza
 app/ui/          dashboard Streamlit (extra opcional)
 evals/           dataset, generadores, harness, métricas, ablaciones
 docs/            ADR-001…008, metodología de evals, trazas reales
-tests/           518 tests, incluidos pureza del motor y goldens
+tests/           519 tests, incluidos pureza del motor y goldens
 ```
 
 ## Decisiones de diseño

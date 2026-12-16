@@ -52,9 +52,15 @@ El README original omite la capa de ingesta y no considera rotación ni concurre
               └──────────────────────┘
 ```
 
-**Servicios separados en Docker (Fase 6):** `analyzer` (watcher, único escritor),
-`dashboard` (Streamlit, solo lectura) y `mcp` (frontera para agentes). Esto elimina
-la contención SQLite por diseño, no por tuning.
+**Servicios separados en Docker (Fase 6):** `analyzer` (watcher, único escritor de
+ingesta: `log_files`/`events`/`ingest_runs`), `dashboard` (Streamlit, lectura por
+defecto y escrituras opt-in con `ELA_ADMIN_MODE=1`) y `mcp` (frontera para agentes;
+escribe solo estado HITL/agente: `agent_runs`/`agent_actions`/`hitl_audit`). Separar
+procesos elimina la contención de escritura de ingesta por diseño y permite
+reiniciar dashboard/mcp sin interrumpir la ingesta. WAL permite lectores
+concurrentes, pero SQLite sigue teniendo una sola transacción de escritura a la
+vez: las escrituras de dashboard/mcp son cortas y se serializan con
+`busy_timeout`.
 
 ---
 
@@ -459,7 +465,7 @@ pérdida de datos.
 - [x] B3: `_utcnow_iso` ausente de `detection.py`
 - [x] B4: tests del watcher cubren patrón con directorio, symlink y exclusión del CWD
 - [x] B5: `to_utc_iso` con naive produce UTC, no hora local
-- [x] Suite 518 verde · golden al día · working tree sólo con los archivos previstos (LF)
+- [x] Suite 519 verde · golden al día · working tree sólo con los archivos previstos (LF)
 
 ---
 

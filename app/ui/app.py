@@ -42,9 +42,9 @@ def _bootstrap(settings: Settings) -> None:
     """Migra el esquema y, en modo admin, auto-siembra si la base está vacía.
 
     El auto-seed es una escritura, así que sólo corre con `ui.admin_mode`. En
-    un despliegue normal el único escritor es el watcher; el dashboard que
-    arranca no debe ingerir por su cuenta. Tampoco corre en cada render: sería
-    una escritura por interacción.
+    un despliegue normal el único escritor de ingesta es el watcher; el
+    dashboard que arranca no debe ingerir por su cuenta. Tampoco corre en cada
+    render: sería una escritura por interacción.
     """
     migrate(settings.paths.db_path)
     if not settings.ui.admin_mode:

@@ -1,7 +1,12 @@
-# Dos servicios, no uno: `analyzer` es el único escritor (watcher) y `dashboard`
-# sólo lee salvo las acciones explícitas del usuario. Separarlos elimina la
-# contención de escritura de SQLite por diseño y permite reiniciar el dashboard
-# sin interrumpir la ingesta.
+# Tres servicios, un solo volumen de datos: `analyzer` es el único escritor de
+# ingesta (`log_files`/`events`/`ingest_runs`). `dashboard` lee por defecto y
+# solo escribe si `ELA_ADMIN_MODE=1` (acciones de incidentes/settings); `mcp`
+# sirve lecturas y escribe el estado HITL (`agent_actions`/`hitl_audit`).
+# Separar procesos elimina la contención de escritura de ingesta por diseño y
+# permite reiniciar dashboard/mcp sin interrumpir la ingesta. SQLite WAL permite
+# lectores concurrentes, pero sigue habiendo una sola transacción de escritura a
+# la vez: las escrituras de dashboard/mcp son cortas y se serializan con
+# `busy_timeout`, no por "un único escritor" global.
 #
 # Los montajes tienen un propósito cada uno:
 #   - logs    -> bind de sólo lectura: los logs reales nunca se escriben.
@@ -90,10 +95,15 @@ services:
       start_period: 20s
 
   # El servidor MCP es otro proceso, no otro contenedor de datos: lee la misma
-  # DB (WAL permite lectores concurrentes) y escribe sólo `agent_runs` y
-  # `agent_actions`. El puerto se publica **sólo en loopback**: el SDK no trae
-  # autenticación y esta superficie permite proponer mutaciones. Para acceso
-  # remoto, ponerlo detrás de un proxy con TLS y auth y no exponerlo directo.
+  # DB (WAL permite lectores concurrentes) y escribe sólo estado de agente/HITL
+  # (`agent_runs`, `agent_actions`, `hitl_audit`). No escribe ingesta. El puerto
+  # se publica **sólo en loopback**: el SDK no trae autenticación y esta
+  # superficie permite proponer mutaciones. Para acceso remoto, ponerlo detrás
+  # de un proxy con TLS y auth y no exponerlo directo.
+  #
+  # La imagen default no incluye el SDK de Anthropic. Para usar
+  # `loglens investigate` con modelo dentro del contenedor, construye con:
+  #   docker compose build --build-arg INSTALL_AGENT_DEPS=1
   mcp:
     build: .
     image: loglens:local

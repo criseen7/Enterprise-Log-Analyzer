@@ -63,6 +63,9 @@ Issues = "https://github.com/criseen7/Enterprise-Log-Analyzer/issues"
 [tool.setuptools.packages.find]
 include = ["app*"]
 
+[tool.setuptools.package-data]
+app = ["**/*.yaml", "**/*.yml", "**/*.sql"]
+
 # --- Ruff ------------------------------------------------------------------
 # Se selecciona poco y se selecciona en serio: E/F (errores reales), I (orden
 # de imports, que evita diffs de ruido), B (bugs sutiles de la stdlib) y UP
@@ -83,7 +86,7 @@ ignore = []
 quote-style = "double"
 
 # --- Mypy ------------------------------------------------------------------
-# El motor existente (518 tests) está tipado; sólo queda fuera `app/ui/`, que se
+# El motor existente (519 tests) está tipado; sólo queda fuera `app/ui/`, que se
 # apoya en Streamlit y no forma parte de la frontera que se publica.
 [tool.mypy]
 python_version = "3.14"

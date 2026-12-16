@@ -144,6 +144,10 @@ jobs:
         run: |
           docker run --rm loglens:ci sh -c \
             "python -m app.db.migrations && python -m app.ingest --healthy"
+      - name: entrypoints y ausencia de SDK de agente por defecto
+        run: |
+          docker run --rm loglens:ci sh -c "loglens --help >/dev/null && loglens-mcp --help >/dev/null"
+          docker run --rm loglens:ci python -c "import importlib.util,sys; sys.exit(0 if importlib.util.find_spec('anthropic') is None else 1)"
 
   compose:
     name: docker compose (arranque, HITL y persistencia)
@@ -158,6 +162,20 @@ jobs:
         run: |
           docker compose exec -T mcp python -c \
             "from app.mcp.hitl import load_secret; assert len(load_secret()) >= 32"
+      - name: los comandos HITL documentados funcionan
+        run: |
+          ACTION_ID=$(docker compose exec -T mcp python -c "
+          from app.mcp._context import write_connection
+          from app.mcp import hitl
+          with write_connection() as conn:
+              action = hitl.create_action(conn, tool='set_incident_status', params={'fingerprint':'fp-docker-smoke','status':'ACKNOWLEDGED'})
+              print(action.id)
+          " | tr -d '\r')
+          test -n "$ACTION_ID"
+          docker compose exec -T mcp loglens pending | grep -F "$ACTION_ID"
+          TOKEN=$(docker compose exec -T mcp loglens approve "$ACTION_ID" | tr -d '\r')
+          python3 -c "import sys; t=sys.argv[1].strip(); assert len(t) == 64; int(t, 16); print('token-ok')" "$TOKEN"
+          docker compose exec -T mcp loglens history "$ACTION_ID" | grep -F "APPROVED"
       - name: la base sobrevive a down/up
         # `down` sin -v conserva los volúmenes con nombre: la DB migrada y el
         # secreto tienen que seguir ahí después de recrear los contenedores.
