@@ -280,7 +280,7 @@ class MultiServiceWriterTests(TempDbTestCase):
                             duration_ms=1,
                             status="ok",
                         )
-            except BaseException as exc:  # pragma: no cover - asserted below
+            except Exception as exc:  # pragma: no cover - asserted below
                 record(exc)
             finally:
                 conn.close()
@@ -304,7 +304,7 @@ class MultiServiceWriterTests(TempDbTestCase):
                             expected_status=str(row["status"]),
                         )
                     time.sleep(0.01)
-            except BaseException as exc:  # pragma: no cover - asserted below
+            except Exception as exc:  # pragma: no cover - asserted below
                 record(exc)
             finally:
                 conn.close()
